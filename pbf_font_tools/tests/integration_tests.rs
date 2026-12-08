@@ -109,40 +109,14 @@ async fn test_get_font_stack() {
     }
 }
 
-#[cfg(feature = "freetype")]
+#[cfg(feature = "ttf-parser")]
 #[tokio::test]
 async fn test_glyph_generation() {
     let font_path = Path::new("tests").join("glyphs");
     let font_name = "Open Sans Light";
-    let otf_path = font_path.join(font_name).join(format!("{font_name}.ttf"));
-    let rendered_glyphs = pbf_font_tools::glyph_range_for_font(&otf_path, 0, 255, 24, 8, 0.25)
-        .expect("Unable to render glyphs");
-    let fixture_glyphs = pbf_font_tools::load_glyphs(font_path.as_path(), font_name, 0, 255)
-        .await
-        .expect("Unable to load fixtures");
-
-    let rendered_stack = &rendered_glyphs.stacks[0];
-    let fixture_stack = &fixture_glyphs.stacks[0];
-
-    let rendered_glyph_count = rendered_stack.glyphs.len();
-    let fixture_glyph_count = fixture_stack.glyphs.len();
-    assert_eq!(rendered_glyph_count, fixture_glyph_count);
-
-    rendered_stack
-        .glyphs
-        .iter()
-        .zip(fixture_stack.glyphs.iter())
-        .for_each(|(glyph, fixture)| assert_eq!(glyph, fixture));
-}
-
-#[cfg(feature = "ttf-parser")]
-#[tokio::test]
-async fn test_ttf_glyph_generation() {
-    let font_path = Path::new("tests").join("glyphs");
-    let font_name = "Open Sans Light";
     let ttf_path = font_path.join(font_name).join(format!("{font_name}.ttf"));
-    let rendered_glyphs = pbf_font_tools::glyph_range_for_ttf_font(&ttf_path, 0, 255, 24, 8, 0.25)
-        .expect("Unable to render glyphs via ttf-parser");
+    let rendered_glyphs = pbf_font_tools::glyph_range_for_font(&ttf_path, 0, 255, 24, 8, 0.25)
+        .expect("Unable to render glyphs");
     let fixture_glyphs = pbf_font_tools::load_glyphs(font_path.as_path(), font_name, 0, 255)
         .await
         .expect("Unable to load fixtures");

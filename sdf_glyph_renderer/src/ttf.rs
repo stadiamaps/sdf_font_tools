@@ -13,7 +13,7 @@ use crate::{GlyphMetrics, SdfGlyph, SdfGlyphError};
 /// The returned SDF is normalized to `[-1.0, 1.0]` in units of `radius` (negative inside
 /// the glyph, positive outside), matching [`BitmapGlyph::render_sdf`](crate::BitmapGlyph::render_sdf)
 /// and ready to pass to [`clamp_to_u8`](crate::clamp_to_u8).
-pub fn render_sdf_from_ttf_face(
+pub fn render_sdf_from_face(
     face: &Face<'_>,
     char_code: u32,
     size: usize,

@@ -1,14 +1,14 @@
 use std::path::Path;
 
 use sdf_glyph_renderer::ttf_parser::{self, name_id, Face, PlatformId};
-use sdf_glyph_renderer::{clamp_to_u8, render_sdf_from_ttf_face, SdfGlyphError};
+use sdf_glyph_renderer::{clamp_to_u8, render_sdf_from_face, SdfGlyphError};
 
 use crate::error::PbfFontError;
 use crate::{Fontstack, Glyph, Glyphs};
 
 /// Renders a single glyph for the given [`ttf_parser::Face`] into a [`Glyph`] message
 /// using exact Bézier curve distances.
-pub fn render_sdf_glyph_from_ttf(
+pub fn render_sdf_glyph(
     face: &Face<'_>,
     char_code: u32,
     size: usize,
@@ -16,7 +16,7 @@ pub fn render_sdf_glyph_from_ttf(
     radius: usize,
     cutoff: f64,
 ) -> Result<Glyph, PbfFontError> {
-    let glyph = render_sdf_from_ttf_face(face, char_code, size, buffer, radius)?;
+    let glyph = render_sdf_from_face(face, char_code, size, buffer, radius)?;
 
     Ok(Glyph {
         id: char_code,
@@ -55,9 +55,16 @@ fn face_name_string(face: &Face<'_>, id: u16) -> Option<String> {
 
 /// Renders a glyph range for the given [`ttf_parser::Face`] into a Mapbox-compatible [`Fontstack`].
 ///
-/// The `radius` and `cutoff` parameters match `glyph_range_for_face`
-/// (typically `8` and `0.25` respectively).
-pub fn glyph_range_for_ttf_face(
+/// The `radius` and `cutoff` parameters are exposed in case you are working with an
+/// alternate renderer with tunable options, but you are probably best off sticking
+/// with `8` and `0.25` respectively.
+///
+/// The `radius` controls how many pixels out from the font outline to record distances
+/// from the font outline (the rest will be clamped to zero). `cutoff` controls what
+/// percentage of values will be used to record the negative values (since the SDF is
+/// encoded as a vector of bytes, which have no sign). The value selected must be
+/// between 0 and 1.
+pub fn glyph_range_for_face(
     face: &Face<'_>,
     start: u32,
     end: u32,
@@ -85,7 +92,7 @@ pub fn glyph_range_for_ttf_face(
     };
 
     for char_code in start..=end {
-        match render_sdf_glyph_from_ttf(face, char_code, size, 3, radius, cutoff) {
+        match render_sdf_glyph(face, char_code, size, 3, radius, cutoff) {
             Ok(glyph) => {
                 stack.glyphs.push(glyph);
             }
@@ -102,7 +109,7 @@ pub fn glyph_range_for_ttf_face(
 }
 
 /// Renders a glyph range for all faces in a font file (`.ttf`, `.otf`, `.ttc`) using `ttf-parser`.
-pub fn glyph_range_for_ttf_font<P: AsRef<Path>>(
+pub fn glyph_range_for_font<P: AsRef<Path>>(
     font_path: P,
     start: u32,
     end: u32,
@@ -118,7 +125,7 @@ pub fn glyph_range_for_ttf_font<P: AsRef<Path>>(
 
     for face_index in 0..num_faces {
         let face = Face::parse(&font_data, face_index)?;
-        let stack = glyph_range_for_ttf_face(&face, start, end, size, radius, cutoff)?;
+        let stack = glyph_range_for_face(&face, start, end, size, radius, cutoff)?;
         result.stacks.push(stack);
     }
 

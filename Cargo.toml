@@ -13,7 +13,6 @@ rust-version = "1.87.0"
 clap = { version = "4.5.60", features = ["derive"] }
 fdsm = "0.8.0"
 fdsm-ttf-parser = "0.2.0"
-freetype-rs = "0.38.0"
 futures = "0.3.32"
 nalgebra = "0.34.1"
 pbf_font_tools = { version = "3", path = "pbf_font_tools", default-features = false }
