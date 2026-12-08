@@ -14,4 +14,12 @@ pub enum SdfGlyphError {
     #[cfg(feature = "freetype")]
     #[error("FreeType error: {0}")]
     FreeTypeError(#[from] freetype::Error),
+
+    #[cfg(feature = "ttf-parser")]
+    #[error("Glyph not found for character code {0}")]
+    GlyphNotFound(u32),
+
+    #[cfg(feature = "ttf-parser")]
+    #[error("Invalid font face: {0}")]
+    FaceParsingError(#[from] ttf_parser::FaceParsingError),
 }
