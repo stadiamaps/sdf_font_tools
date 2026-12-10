@@ -12,12 +12,15 @@ repository.workspace = true
 license.workspace = true
 
 [features]
-freetype = ["dep:freetype-rs", "freetype-rs?/bundled"]
-freetype-system = ["dep:freetype-rs"]
+default = ["ttf-parser"]
+ttf-parser = ["dep:fdsm", "dep:fdsm-ttf-parser", "dep:nalgebra", "dep:ttf-parser"]
 
 [dependencies]
-freetype-rs = { workspace = true, optional = true }
+fdsm = { workspace = true, optional = true }
+fdsm-ttf-parser = { workspace = true, optional = true }
+nalgebra = { workspace = true, optional = true }
 thiserror.workspace = true
+ttf-parser = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion = "0.8.2"

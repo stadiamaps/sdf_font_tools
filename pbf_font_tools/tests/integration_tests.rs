@@ -109,13 +109,13 @@ async fn test_get_font_stack() {
     }
 }
 
-#[cfg(feature = "freetype")]
+#[cfg(feature = "ttf-parser")]
 #[tokio::test]
 async fn test_glyph_generation() {
     let font_path = Path::new("tests").join("glyphs");
     let font_name = "Open Sans Light";
-    let otf_path = font_path.join(font_name).join(format!("{font_name}.ttf"));
-    let rendered_glyphs = pbf_font_tools::glyph_range_for_font(&otf_path, 0, 255, 24, 8, 0.25)
+    let ttf_path = font_path.join(font_name).join(format!("{font_name}.ttf"));
+    let rendered_glyphs = pbf_font_tools::glyph_range_for_font(&ttf_path, 0, 255, 24, 8, 0.25)
         .expect("Unable to render glyphs");
     let fixture_glyphs = pbf_font_tools::load_glyphs(font_path.as_path(), font_name, 0, 255)
         .await
@@ -124,13 +124,71 @@ async fn test_glyph_generation() {
     let rendered_stack = &rendered_glyphs.stacks[0];
     let fixture_stack = &fixture_glyphs.stacks[0];
 
-    let rendered_glyph_count = rendered_stack.glyphs.len();
-    let fixture_glyph_count = fixture_stack.glyphs.len();
-    assert_eq!(rendered_glyph_count, fixture_glyph_count);
+    assert_eq!(rendered_stack.name, fixture_stack.name);
+    assert_eq!(rendered_stack.range, fixture_stack.range);
+    assert_eq!(rendered_stack.glyphs.len(), fixture_stack.glyphs.len());
 
-    rendered_stack
+    for (glyph, fixture) in rendered_stack
         .glyphs
         .iter()
         .zip(fixture_stack.glyphs.iter())
-        .for_each(|(glyph, fixture)| assert_eq!(glyph, fixture));
+    {
+        assert_eq!(glyph.id, fixture.id);
+        let bitmap = glyph.bitmap.as_ref().expect("glyph bitmap present");
+        let expected_len = ((glyph.width + 6) * (glyph.height + 6)) as usize;
+        assert_eq!(bitmap.len(), expected_len, "glyph id={}", glyph.id);
+
+        assert!(
+            glyph.width.abs_diff(fixture.width) <= 1,
+            "width mismatch for id={}: ttf={} ft={}",
+            glyph.id,
+            glyph.width,
+            fixture.width
+        );
+        assert!(
+            glyph.height.abs_diff(fixture.height) <= 1,
+            "height mismatch for id={}: ttf={} ft={}",
+            glyph.id,
+            glyph.height,
+            fixture.height
+        );
+        assert!(
+            (glyph.left - fixture.left).abs() <= 1,
+            "left mismatch for id={}: ttf={} ft={}",
+            glyph.id,
+            glyph.left,
+            fixture.left
+        );
+        assert!(
+            (glyph.top - fixture.top).abs() <= 1,
+            "top mismatch for id={}: ttf={} ft={}",
+            glyph.id,
+            glyph.top,
+            fixture.top
+        );
+        assert!(
+            glyph.advance.abs_diff(fixture.advance) <= 1,
+            "advance mismatch for id={}: ttf={} ft={}",
+            glyph.id,
+            glyph.advance,
+            fixture.advance
+        );
+
+        if glyph.id == 0x20 {
+            assert_eq!(glyph.width, 0);
+            assert_eq!(glyph.height, 0);
+            assert!(bitmap.iter().all(|&b| b == 0));
+        } else if glyph.width > 0 && glyph.height > 0 {
+            assert!(
+                bitmap.iter().any(|&b| b > 191),
+                "expected inside pixels for glyph id={}",
+                glyph.id
+            );
+            assert!(
+                bitmap.iter().any(|&b| b < 192),
+                "expected outside pixels for glyph id={}",
+                glyph.id
+            );
+        }
+    }
 }

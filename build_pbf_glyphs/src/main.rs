@@ -1,10 +1,7 @@
 //! This binary crate provides a CLI utility for batch converting a directory of fonts into
-//! signed distance fields, encoded in a protocol buffer for renderers such as Mapbox GL. This
-//! isn't really anything novel; it's just a frontend to
-//! [pbf_font_tools](https://github.com/stadiamaps/pbf_font_tools) that behaves similar to
-//! [node-fontnik](https://github.com/mapbox/node-fontnik), but is faster and (in our opinion)
-//! a bit easier to use since it doesn't depend on node and all its headaches, or C++ libraries
-//! that need to be built from scratch. FreeType is bundled and compiled from source by default.
+//! signed distance fields, encoded in a protocol buffer for renderers such as MapLibre GL / Mapbox GL.
+//! It is a pure-Rust frontend to [pbf_font_tools](https://github.com/stadiamaps/pbf_font_tools)
+//! that computes exact SDFs directly from font Bézier outlines without native C/C++ dependencies.
 //!
 //! Check out
 //! [sdf_glyph_renderer](https://github.com/stadiamaps/sdf_glyph_renderer) for more technical
@@ -28,7 +25,7 @@ use std::thread;
 use std::time::Instant;
 
 use clap::Parser;
-use pbf_font_tools::freetype::{Face, Library};
+use pbf_font_tools::ttf_parser::{self, Face};
 use pbf_font_tools::{get_named_font_stack, glyph_range_for_face, Glyphs};
 use prost::Message;
 use spmc::{channel, Receiver};
@@ -107,25 +104,16 @@ fn render_worker(
     cutoff: f64,
     rx: Receiver<Option<(PathBuf, PathBuf)>>,
 ) {
-    let lib = Library::init().expect("Unable to initialize FreeType");
-
     while let Ok(Some((path, stem))) = rx.recv() {
         let out_dir = base_out_dir.join(stem.to_str().expect("Unable to extract file stem"));
         std::fs::create_dir_all(&out_dir).expect("Unable to create output directory");
 
         println!("Processing {}", path.display());
 
-        // Load the font once to save useless I/O
-        // FIXME: lib.new_face is called twice for face_index=0
-        //        instead, call it once, create a pre-allocated vector of faces for num_faces count
-        //        add the already open 0th, and add all remaining ones to it
-        let face = lib.new_face(&path, 0).expect("Unable to load font");
-        let num_faces = face.num_faces() as usize;
-        let faces: Vec<Face> = (0..num_faces)
-            .map(|face_index| {
-                lib.new_face(&path, face_index as isize)
-                    .expect("Unable to load face")
-            })
+        let font_data = std::fs::read(&path).expect("Unable to read font file");
+        let num_faces = ttf_parser::fonts_in_collection(&font_data).unwrap_or(1);
+        let faces: Vec<Face<'_>> = (0..num_faces)
+            .map(|face_index| Face::parse(&font_data, face_index).expect("Unable to parse face"))
             .collect();
 
         let mut start = 0;
@@ -235,10 +223,9 @@ fn main() {
 
     if let Some(path) = args.combinations_path {
         // Async code, as necessary. Most of the rest of the code is actually truly blocking
-        // since it's calling C libs or compute-heavy functions. Glyph combination however
-        // happens to actually leverage async I/O, so we fire up a runtime here. It makes
-        // the rest of the code simpler in this case to isolate the async code esp as it isn't
-        // in the normal execution path.
+        // since it's compute-heavy. Glyph combination however happens to actually leverage
+        // async I/O, so we fire up a runtime here. It makes the rest of the code simpler in
+        // this case to isolate the async code esp as it isn't in the normal execution path.
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
