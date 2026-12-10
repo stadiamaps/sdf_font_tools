@@ -135,6 +135,56 @@ pub(crate) fn render_sdf_from_shape(
     let prepared = shape.prepare();
     let inv_radius = if radius > 0 { 1.0 / radius as f64 } else { 0.0 };
 
+    // Distances beyond `radius` are clamped anyway, so each tile of pixels only needs the
+    // segments whose control-point bounding box (which contains the curve) is within `radius`.
+    const TILE: usize = 4;
+    let tiles_x = buffered_width.div_ceil(TILE);
+    let tiles_y = buffered_height.div_ceil(TILE);
+    let segments: Vec<_> = shape
+        .contours
+        .iter()
+        .flat_map(|c| c.segments.iter())
+        .map(|seg| {
+            let n = match seg.order() {
+                Order::Linear => 2,
+                Order::Quadratic => 3,
+                Order::Cubic => 4,
+            };
+            let (mut lo, mut hi) = (seg.start(), seg.start());
+            for i in 1..n {
+                let p = seg.control_point(i);
+                lo = lo.inf(&p);
+                hi = hi.sup(&p);
+            }
+            (seg, lo, hi)
+        })
+        .collect();
+    let r = radius as f64;
+    let tile_shapes: Vec<_> = (0..tiles_y * tiles_x)
+        .map(|t| {
+            // Pixel-center extent of this tile.
+            let x0 = (t % tiles_x * TILE) as f64 + 0.5;
+            let y0 = (t / tiles_x * TILE) as f64 + 0.5;
+            let x1 = (((t % tiles_x + 1) * TILE).min(buffered_width)) as f64 - 0.5;
+            let y1 = (((t / tiles_x + 1) * TILE).min(buffered_height)) as f64 - 0.5;
+            let near: Vec<_> = segments
+                .iter()
+                .filter(|(_, lo, hi)| {
+                    let dx = (lo.x - x1).max(x0 - hi.x).max(0.0);
+                    let dy = (lo.y - y1).max(y0 - hi.y).max(0.0);
+                    dx * dx + dy * dy <= r * r
+                })
+                .map(|(seg, _, _)| **seg)
+                .collect();
+            (!near.is_empty()).then(|| {
+                Shape {
+                    contours: vec![Contour { segments: near }],
+                }
+                .prepare()
+            })
+        })
+        .collect();
+
     let mut sdf = Vec::with_capacity(buffered_width * buffered_height);
     for y in 0..buffered_height {
         let py = y as f64 + 0.5;
@@ -150,7 +200,11 @@ pub(crate) fn render_sdf_from_shape(
                     1.0
                 }
             } else {
-                let dist = prepared.distance(Point::new(px, py)).value.distance().abs();
+                let dist = tile_shapes[y / TILE * tiles_x + x / TILE]
+                    .as_ref()
+                    .map_or(f64::INFINITY, |p| {
+                        p.distance(Point::new(px, py)).value.distance().abs()
+                    });
                 let signed = if inside { -dist } else { dist };
                 (signed * inv_radius).clamp(-1.0, 1.0)
             };
