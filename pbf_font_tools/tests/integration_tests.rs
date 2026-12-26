@@ -134,3 +134,45 @@ async fn test_glyph_generation() {
         .zip(fixture_stack.glyphs.iter())
         .for_each(|(glyph, fixture)| assert_eq!(glyph, fixture));
 }
+
+/// The rendering functions take a face that owns its bytes as any type, not only the default
+/// `Rc<Vec<u8>>`. A caller that maps a font file and keeps the mapping alive in the face relies
+/// on this, so the generic functions must render exactly what the default face renders.
+#[cfg(feature = "freetype")]
+#[test]
+fn test_faces_that_own_custom_bytes_render_the_same_glyphs() {
+    use std::sync::Arc;
+
+    use pbf_font_tools::freetype::Library;
+    use pbf_font_tools::{glyph_range_for_face, render_sdf_glyph};
+
+    let font_path = Path::new("tests")
+        .join("glyphs")
+        .join("Open Sans Light")
+        .join("Open Sans Light.ttf");
+    let lib = Library::init().expect("Unable to init FreeType");
+
+    let by_path = lib
+        .new_face(&font_path, 0)
+        .expect("Unable to open the font by path");
+    // `Arc<[u8]>` is not the default owner, so this only compiles against generic signatures.
+    let font_bytes = std::fs::read(&font_path).expect("Unable to read the font");
+    let owned_bytes = lib
+        .new_memory_face2(Arc::<[u8]>::from(font_bytes), 0)
+        .expect("Unable to open the font from memory");
+
+    let by_path_stack =
+        glyph_range_for_face(&by_path, 0, 255, 24, 8, 0.25).expect("Unable to render by path");
+    let owned_bytes_stack = glyph_range_for_face(&owned_bytes, 0, 255, 24, 8, 0.25)
+        .expect("Unable to render from memory");
+    assert_eq!(by_path_stack, owned_bytes_stack);
+    assert!(!owned_bytes_stack.glyphs.is_empty());
+
+    for char_code in [0x20, 0x41, 0x7e, 0xe9] {
+        let by_path_glyph =
+            render_sdf_glyph(&by_path, char_code, 3, 8, 0.25).expect("Unable to render by path");
+        let owned_bytes_glyph = render_sdf_glyph(&owned_bytes, char_code, 3, 8, 0.25)
+            .expect("Unable to render from memory");
+        assert_eq!(by_path_glyph, owned_bytes_glyph);
+    }
+}

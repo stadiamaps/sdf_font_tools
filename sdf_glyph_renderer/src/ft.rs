@@ -38,8 +38,12 @@ pub struct GlyphMetrics {
 
 /// This is a convenient frontend to [`render_sdf`](BitmapGlyph::render_sdf) that accepts a FreeType
 /// face as input and generates bitmaps automatically using the font's embedded metrics.
-pub fn render_sdf_from_face(
-    face: &Face,
+///
+/// The face may own its bytes as any type: a `Face` opened from a file by path, one made by
+/// [`new_memory_face`](freetype::Library::new_memory_face), and one that keeps a custom buffer
+/// alive through [`new_memory_face2`](freetype::Library::new_memory_face2) all work.
+pub fn render_sdf_from_face<BYTES>(
+    face: &Face<BYTES>,
     char_code: u32,
     buffer: usize,
     radius: usize,

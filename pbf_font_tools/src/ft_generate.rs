@@ -6,8 +6,10 @@ use crate::error::PbfFontError;
 use crate::{freetype, Fontstack, Glyph, Glyphs};
 
 /// Renders a single glyph for the given font face into a Glyph message.
-pub fn render_sdf_glyph(
-    face: &freetype::Face,
+///
+/// The face may own its bytes as any type, see [`render_sdf_from_face`](sdf_glyph_renderer::render_sdf_from_face).
+pub fn render_sdf_glyph<BYTES>(
+    face: &freetype::Face<BYTES>,
     char_code: u32,
     buffer: usize,
     radius: usize,
@@ -37,8 +39,10 @@ pub fn render_sdf_glyph(
 /// percentage of values will be used to record the negative values (since the SDF is
 /// encoded as a vector of bytes, which have no sign). The value selected must be
 /// between 0 and 1.
-pub fn glyph_range_for_face(
-    face: &freetype::Face,
+///
+/// The face may own its bytes as any type, see [`render_sdf_from_face`](sdf_glyph_renderer::render_sdf_from_face).
+pub fn glyph_range_for_face<BYTES>(
+    face: &freetype::Face<BYTES>,
     start: u32,
     end: u32,
     size: usize,
